@@ -51,14 +51,16 @@ fun get_streams p = Unix.streamsOf p;
      slower than solver1 on a large query; it uses solver1 only when solver2
      gives unknown for a query without quantifiers.
    - Z3IncrementalFallback, the default: as Z3Incremental, but the process
-     starts with z3_fallback_options, so that z3 gives solver2 10
-     milliseconds and solves the query with solver1 when solver2 has not
-     answered sat or unsat by then. A query that solver2 answers within 10
-     milliseconds, as most small queries are, is answered without parsing the
-     prelude again, and any other query is solved by solver1.
+     starts with z3_fallback_options, so that z3 gives solver2
+     z3_solver2_timeout milliseconds, 10 by default, and solves the query
+     with solver1 when solver2 has not answered sat or unsat by then. A
+     query that solver2 answers within that time, as most small queries
+     are, is answered without parsing the prelude again, and any other
+     query is solved by solver1.
    With every protocol, a timeout of querysmt_raw bounds the whole query,
    both solvers included, and z3 gives unknown when it is reached. A
-   process that was started with another protocol is restarted, and every
+   process that was started with another protocol, or with another
+   z3_solver2_timeout for Z3IncrementalFallback, is restarted, and every
    new process, also the one that replaces a process stopped after a
    failed query or a timeout, is prepared for the protocol. The wrapper,
    which gives the models of querysmt_getmodel, solves each query on its
@@ -69,12 +71,15 @@ datatype z3_protocol =
   | Z3IncrementalFallback;
 val z3_protocol = ref Z3IncrementalFallback;
 
-(* the options of Z3IncrementalFallback: solver2_timeout is the time in
-   milliseconds that z3 gives solver2 before it uses solver1, and with
-   solver2_unknown 2, z3 also uses solver1 when solver2 gives unknown for a
-   query with quantifiers *)
-val z3_fallback_options =
-  "(set-option :combined_solver.solver2_timeout 10)\n" ^
+(* the time in milliseconds that z3 gives solver2 with
+   Z3IncrementalFallback before it uses solver1 *)
+val z3_solver2_timeout = ref 10;
+
+(* the options of Z3IncrementalFallback: solver2_timeout is
+   z3_solver2_timeout, and with solver2_unknown 2, z3 also uses solver1
+   when solver2 gives unknown for a query with quantifiers *)
+fun z3_fallback_options solver2_timeout =
+  "(set-option :combined_solver.solver2_timeout " ^ Int.toString solver2_timeout ^ ")\n" ^
   "(set-option :combined_solver.solver2_unknown 2)\n";
 
 (* option commands for z3, such as the model compaction setting of
@@ -86,6 +91,7 @@ val z3proc_options = ref ([] : string list);
 val z3proc_bin_o = ref (NONE : string option);
 val z3proc_o = ref (NONE : ((TextIO.instream, TextIO.outstream) Unix.proc) option);
 val z3proc_protocol = ref Z3NonIncremental;
+val z3proc_solver2_timeout = ref 0;
 (* The prelude is located and read on first use, not at load time: under
    holbuild, $(HOLBADIR) is not registered in holpathdb, so fall back to the
    HOLBADIR environment variable. *)
@@ -117,7 +123,9 @@ fun kill_z3proc z3p =
 fun get_z3proc z3bin =
   case !z3proc_o of
       SOME z3p =>
-        if !z3proc_bin_o = SOME z3bin andalso !z3proc_protocol = !z3_protocol then z3p else
+        if !z3proc_bin_o = SOME z3bin andalso !z3proc_protocol = !z3_protocol andalso
+           (!z3_protocol <> Z3IncrementalFallback orelse !z3proc_solver2_timeout = !z3_solver2_timeout)
+        then z3p else
           (kill_z3proc z3p; get_z3proc z3bin)
     | NONE =>
       let
@@ -128,6 +136,8 @@ fun get_z3proc z3bin =
         val _ = z3proc_bin_o := SOME z3bin;
         val protocol = !z3_protocol;
         val _ = z3proc_protocol := protocol;
+        val solver2_timeout = !z3_solver2_timeout;
+        val _ = z3proc_solver2_timeout := solver2_timeout;
         val (_,s_out) = get_streams p;
         (* prepare the options, the prelude and push *)
         val _ = case protocol of
@@ -135,7 +145,7 @@ fun get_z3proc z3bin =
                   | Z3Incremental =>
                       TextIO.output (s_out, String.concat (!z3proc_options) ^ prelude_z3_n () ^ "(push)\n")
                   | Z3IncrementalFallback =>
-                      TextIO.output (s_out, z3_fallback_options ^ String.concat (!z3proc_options) ^ prelude_z3_n () ^ "(push)\n");
+                      TextIO.output (s_out, z3_fallback_options solver2_timeout ^ String.concat (!z3proc_options) ^ prelude_z3_n () ^ "(push)\n");
         val _ = TextIO.flushOut s_out;
       in
         p

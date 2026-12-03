@@ -78,7 +78,8 @@ fun test_protocol protocol =
     val options_q =
       "(get-option :combined_solver.solver2_timeout)\n(get-option :combined_solver.solver2_unknown)\n";
     val options_expected =
-      if protocol = Z3IncrementalFallback then ["10\n", "2\n"] else ["4294967295\n", "1\n"];
+      if protocol = Z3IncrementalFallback then [Int.toString (!z3_solver2_timeout) ^ "\n", "2\n"]
+      else ["4294967295\n", "1\n"];
     fun chk_options_gen z3bin_o name = chk ("the options of the protocol " ^ name)
           (querysmt_raw z3bin_o NONE options_q = options_expected);
     val chk_options = chk_options_gen NONE;
@@ -176,3 +177,18 @@ val _ = test_protocol Z3IncrementalFallback;
 val _ = test_protocol Z3NonIncremental;
 val _ = test_protocol Z3Incremental;
 val _ = test_protocol Z3IncrementalFallback;
+
+(* another z3_solver2_timeout restarts z3 with the fallback, and only then *)
+val q_solver2_timeout = "(get-option :combined_solver.solver2_timeout)\n";
+val _ = check "the default solver2_timeout" (!z3_solver2_timeout = 10);
+val _ = z3_solver2_timeout := 50;
+val _ = check "another solver2_timeout restarts z3"
+          (querysmt_raw NONE NONE q_solver2_timeout = ["50\n"]);
+val _ = check "unsat with another solver2_timeout" (querysmt_checksat NONE q_mem_unsat = BirSmtUnsat);
+val _ = z3_protocol := Z3Incremental;
+val _ = check "solver2_timeout has no effect without the fallback"
+          (querysmt_raw NONE NONE q_solver2_timeout = ["4294967295\n"]);
+val _ = z3_protocol := Z3IncrementalFallback;
+val _ = z3_solver2_timeout := 10;
+val _ = check "the default solver2_timeout again"
+          (querysmt_raw NONE NONE q_solver2_timeout = ["10\n"]);
