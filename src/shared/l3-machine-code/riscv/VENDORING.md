@@ -7,7 +7,7 @@ and U-mode, PMP, Sv39, Sv48 and Sv57 address translation, RV64GC):
 | | |
 |---|---|
 | Upstream | https://github.com/didriklundberg/HOL, branch `riscv-l3-smode`, the branch of HOL4's pull request 2204 (https://github.com/HOL-Theorem-Prover/HOL/pull/2204) |
-| Commit | `8c9e650afb48ef409eef00db0800afe8b8e569d1` (2026-11-20) |
+| Commit | `1972dfe00f3080c99d143141ca9be39b15fc9e99` (2026-11-28) |
 | Same files | the files of `model/` and of `step/` are byte-identical to their upstream counterparts at that commit, except for one line each of `step/riscv_stepScript.sml` and `step/riscv_stepLib.sml` (the local patch below) |
 | Upstream directory | `examples/l3-machine-code/riscv/` |
 | L3 version | L3-2018-02-09 (the model files are L3's HOL4 and SML exports of `src/riscv.spec`) |
@@ -59,7 +59,7 @@ not pick it up: it takes some minutes. Run it with `Holmake selftest` in `step/`
 compiles it as upstream does and writes `step/riscv_step_selftest.log`. It runs the step
 library on one encoding of every entry of `riscv_dict`, on a read and two writes of every CSR
 and on edge cases, and checks that each step theorem has exactly the hypotheses that the M-mode
-contract in its header allows. Under `trindemossen-2-v10` its 1,521 checks pass, in about four
+contract in its header allows. Under `trindemossen-2-v10` its 1,530 checks pass, in about four
 minutes.
 
 ## Resynchronising
